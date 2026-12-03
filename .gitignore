@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.log
+.venv/
+venv/
+# runtime state
+Pipeline/pipeline_settings.json
+Pipeline/*/
+*.session
+*.session-journal
+# large local binaries — see README for install instructions
+ffmpeg/
+ffmpeg.exe
+libmpv-2.dll
+*.dll
+# internal porting notes — not for the public repo
+PORTING-PLAN.md
+# drafted GitHub wiki pages — pushed to the separate <repo>.wiki.git repo, not this one
+/wiki-drafts/

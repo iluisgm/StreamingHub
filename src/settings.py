@@ -1,0 +1,328 @@
+"""
+settings.py — Persist user configuration to JSON
+
+Main config (streamers, output dir, etc.):  ~/.streaminghub_config.json
+Pipeline/Telegram config:                <project>/Pipeline/pipeline_settings.json
+
+Corruption guard: the main config is the ONLY store of the user's streamer
+lists and star ranks, so load_settings() keeps 3 rotating backups
+(.bak/.bak2/.bak3) and, if the file ever fails to parse, restores from the
+newest readable backup instead of silently starting empty (which the next
+save would then persist — wiping every saved streamer).
+"""
+
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Optional, List
+
+logger = logging.getLogger(__name__)
+
+CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".streaminghub_config.json")
+
+# Set by load_settings() when it had to recover (or failed to recover) the
+# main config; the app surfaces it in the Activity Log after startup.
+LOAD_WARNING = ""
+
+# Pipeline settings live alongside the standalone pipeline.py so the app UI
+# and the standalone script share one source of truth.
+_PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # src/ -> repo root
+PIPELINE_CONFIG_FILE = os.path.join(_PROJECT_DIR, "Pipeline", "pipeline_settings.json")
+
+_PIPELINE_KEYS = (
+    "pipeline_enabled",
+    "pipeline_do_convert",
+    "pipeline_do_upload",
+    "pipeline_converted_dir",
+    "telegram_api_id",
+    "telegram_api_hash",
+    "telegram_group_id",
+    "telegram_topic_id",
+    "telegram_session_dir",
+)
+
+
+@dataclass
+class AppSettings:
+    output_dir: str = os.path.join(os.path.expanduser("~"), "Videos", "StreamingHub")
+    max_size_mb: Optional[int] = None          # None = unlimited
+    check_interval: int = 30                   # seconds
+    minimize_to_tray: bool = False
+    notifications_enabled: bool = True         # master notification toggle
+    gap_warnings_enabled: bool = True          # toast when segments are dropped
+    notify_started: bool = True                # per-type notification toggles
+    notify_stopped: bool = True
+    notify_downgraded: bool = True
+    notify_lowdisk: bool = True
+    notify_toast_secs: int = 5                 # toast duration 1-5 s (Windows may round)
+    notify_vip_only: bool = False              # only notify for VIP-listed streamers
+    vip_list: List[str] = None                 # ["site:name", ...] VIP identities
+    max_quality: int = 0                       # global cap: variant height px (0 = unlimited)
+    auto_downgrade_enabled: bool = False       # step struggling streams down a quality rung
+    low_disk_guard_enabled: bool = False       # stop/block all recording when output drive is low on space
+    low_disk_stop_gb: float = 20.0             # trip the guard below this many GB free
+    low_disk_resume_gb: float = 40.0           # stay tripped until free space reaches this many GB (hysteresis)
+    preferred_browser: str = ""                # "" = ask each time, "system" = OS default, else exe path
+    preview_mode: str = "external"             # "external" (player window) | "embedded" (in-app)
+    preview_engine: str = "auto"               # "auto" | "mpv" | "vlc"
+    preview_player_path: str = ""              # optional override path to mpv.exe/vlc.exe (empty = auto-detect)
+    max_player_tiles: int = 9                  # Player tab: cap on simultaneously open (and streaming) tiles
+    api_token: str = ""                        # local API shared secret ("" = no auth, default)
+    streamers: List[dict] = None                  # [{name, site, auto_rec, max_q}, ...]
+    watchlist: List[dict] = None            # [{name, site}, ...]  watch-only list
+    ranks: dict = None                         # "site:name" → 0-5 star rank
+    # Cross-site identity links — additive keys; never touch the structures
+    # above (older configs load unchanged, links default to none).
+    streamer_links: List[list] = None             # [["site:name", ...], ...] aka groups
+    link_ignores: List[list] = None            # dismissed same-name suggestions
+    # Pipeline / Telegram upload — persisted to PIPELINE_CONFIG_FILE
+    pipeline_enabled: bool = False
+    pipeline_do_convert: bool = True           # stage 1: .ts → .mp4
+    pipeline_do_upload: bool = True            # stage 2: upload .mp4 to Telegram
+    pipeline_converted_dir: str = ""           # empty = <output_dir>/converted
+    telegram_api_id: str = ""
+    telegram_api_hash: str = ""
+    telegram_group_id: str = ""                # e.g. -1001234567890
+    telegram_topic_id: str = ""                # "0" or empty = no topic
+    telegram_session_dir: str = ""             # tdlib db folder; empty = ./Pipeline/.tdlib
+
+    def __post_init__(self):
+        if self.streamers is None:
+            self.streamers = []
+        if self.watchlist is None:
+            self.watchlist = []
+        if self.ranks is None:
+            self.ranks = {}
+        if self.vip_list is None:
+            self.vip_list = []
+        if self.streamer_links is None:
+            self.streamer_links = []
+        if self.link_ignores is None:
+            self.link_ignores = []
+
+
+def _load_pipeline_file() -> dict:
+    if not os.path.exists(PIPELINE_CONFIG_FILE):
+        return {}
+    try:
+        with open(PIPELINE_CONFIG_FILE, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _save_json(path: str, data: dict):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    payload = json.dumps(data, indent=2)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(payload)
+        # os.replace can fail transiently on Windows (AV/sync holding a
+        # handle) — retry briefly before falling back to a direct write.
+        for attempt in range(3):
+            try:
+                os.replace(tmp, path)
+                return
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.2)
+    except Exception:
+        # Last resort: non-atomic write. A crash mid-write here can corrupt
+        # the file — which is exactly what the .bak rotation in
+        # load_settings() exists to recover from.
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(payload)
+        except Exception:
+            logger.exception("could not save %s", path)
+
+
+_BACKUP_SUFFIXES = (".bak", ".bak2", ".bak3")
+
+
+def _read_config(path: str) -> Optional[dict]:
+    """Parse a config JSON file; None when unreadable/invalid."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _rotate_backups():
+    """Keep 3 generations of the main config (.bak newest). Skipped when
+    .bak already matches the current file byte-for-byte, so repeated loads
+    (e.g. the control CLI) don't collapse all generations into one copy."""
+    bak = CONFIG_FILE + ".bak"
+    try:
+        with open(CONFIG_FILE, "rb") as f:
+            cur = f.read()
+    except OSError:
+        return
+    try:
+        with open(bak, "rb") as f:
+            if f.read() == cur:
+                return
+    except OSError:
+        pass
+    try:
+        for src, dst in ((CONFIG_FILE + ".bak2", CONFIG_FILE + ".bak3"),
+                         (bak, CONFIG_FILE + ".bak2")):
+            if os.path.exists(src):
+                os.replace(src, dst)
+        with open(bak, "wb") as f:
+            f.write(cur)
+    except OSError:
+        pass  # backups are best-effort; never block startup on them
+
+
+def load_settings() -> AppSettings:
+    global LOAD_WARNING
+    LOAD_WARNING = ""
+    main = {}
+    if os.path.exists(CONFIG_FILE):
+        parsed = _read_config(CONFIG_FILE)
+        if parsed is not None:
+            main = parsed
+            _rotate_backups()
+        else:
+            # Corrupt config. Preserve the broken file, then restore from the
+            # newest readable backup — NEVER continue with empty lists, or the
+            # next save would overwrite the config and wipe every saved
+            # streamer/rank for good.
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            corrupt = f"{CONFIG_FILE}.corrupt-{stamp}"
+            try:
+                os.replace(CONFIG_FILE, corrupt)
+            except OSError:
+                corrupt = CONFIG_FILE  # couldn't move it; recover in place
+            for suffix in _BACKUP_SUFFIXES:
+                data = _read_config(CONFIG_FILE + suffix)
+                if data is not None:
+                    main = data
+                    LOAD_WARNING = (
+                        f"⚠ Config file was corrupt — restored from the "
+                        f"{suffix} backup ({len(data.get('watchlist') or [])} "
+                        f"saved streamers, {len(data.get('streamers') or [])} recorder "
+                        f"streamers). The unreadable file was kept at {corrupt}.")
+                    _save_json(CONFIG_FILE, data)  # write the restore back (atomic)
+                    break
+            else:
+                LOAD_WARNING = (
+                    f"⚠ Config file was corrupt and no readable backup exists — "
+                    f"starting with EMPTY streamer lists. The unreadable file was "
+                    f"kept at {corrupt} for manual recovery.")
+            logger.warning(LOAD_WARNING)
+
+    s = AppSettings()
+    s.output_dir = main.get("output_dir", s.output_dir)
+    s.max_size_mb = main.get("max_size_mb", s.max_size_mb)
+    s.check_interval = main.get("check_interval", s.check_interval)
+    s.minimize_to_tray = main.get("minimize_to_tray", s.minimize_to_tray)
+    s.notifications_enabled = main.get("notifications_enabled", s.notifications_enabled)
+    s.gap_warnings_enabled = main.get("gap_warnings_enabled", s.gap_warnings_enabled)
+    s.notify_started = main.get("notify_started", s.notify_started)
+    s.notify_stopped = main.get("notify_stopped", s.notify_stopped)
+    s.notify_downgraded = main.get("notify_downgraded", s.notify_downgraded)
+    s.notify_lowdisk = main.get("notify_lowdisk", s.notify_lowdisk)
+    s.notify_toast_secs = main.get("notify_toast_secs", s.notify_toast_secs)
+    s.notify_vip_only = main.get("notify_vip_only", s.notify_vip_only)
+    s.vip_list = main.get("vip_list", []) or []
+    s.max_quality = main.get("max_quality", s.max_quality)
+    s.auto_downgrade_enabled = main.get("auto_downgrade_enabled", s.auto_downgrade_enabled)
+    s.low_disk_guard_enabled = main.get("low_disk_guard_enabled", s.low_disk_guard_enabled)
+    s.low_disk_stop_gb = main.get("low_disk_stop_gb", s.low_disk_stop_gb)
+    s.low_disk_resume_gb = main.get("low_disk_resume_gb", s.low_disk_resume_gb)
+    if s.low_disk_resume_gb <= s.low_disk_stop_gb:
+        s.low_disk_resume_gb = s.low_disk_stop_gb + 1
+    s.preferred_browser = main.get("preferred_browser", s.preferred_browser)
+    s.preview_mode = main.get("preview_mode", s.preview_mode)
+    s.preview_engine = main.get("preview_engine", s.preview_engine)
+    s.preview_player_path = main.get("preview_player_path", s.preview_player_path)
+    s.max_player_tiles = max(1, min(100, int(main.get("max_player_tiles", s.max_player_tiles) or s.max_player_tiles)))
+    s.api_token = str(main.get("api_token", "") or "")
+    s.streamers = main.get("streamers", [])
+    s.watchlist = main.get("watchlist", [])
+    s.ranks = main.get("ranks", {}) or {}
+    s.streamer_links = main.get("streamer_links", []) or []
+    s.link_ignores = main.get("link_ignores", []) or []
+
+    # Pipeline config: prefer Pipeline/pipeline_settings.json; migrate legacy
+    # fields from the main config file on first load if present.
+    pipe = _load_pipeline_file()
+    legacy_present = any(k in main for k in _PIPELINE_KEYS)
+    if not pipe and legacy_present:
+        pipe = {k: main[k] for k in _PIPELINE_KEYS if k in main}
+        _save_json(PIPELINE_CONFIG_FILE, pipe)
+
+    s.pipeline_enabled        = pipe.get("pipeline_enabled", s.pipeline_enabled)
+    s.pipeline_do_convert     = pipe.get("pipeline_do_convert", s.pipeline_do_convert)
+    s.pipeline_do_upload      = pipe.get("pipeline_do_upload", s.pipeline_do_upload)
+    s.pipeline_converted_dir  = pipe.get("pipeline_converted_dir", "")
+    s.telegram_api_id         = pipe.get("telegram_api_id", "")
+    s.telegram_api_hash       = pipe.get("telegram_api_hash", "")
+    s.telegram_group_id       = pipe.get("telegram_group_id", "")
+    s.telegram_topic_id       = pipe.get("telegram_topic_id", "")
+    s.telegram_session_dir    = pipe.get("telegram_session_dir", "")
+
+    # Strip legacy pipeline fields from main config on next save
+    if legacy_present:
+        save_settings(s)
+    return s
+
+
+def save_settings(s: AppSettings):
+    data = {
+        "output_dir": s.output_dir,
+        "max_size_mb": s.max_size_mb,
+        "check_interval": s.check_interval,
+        "minimize_to_tray": s.minimize_to_tray,
+        "notifications_enabled": s.notifications_enabled,
+        "gap_warnings_enabled": s.gap_warnings_enabled,
+        "notify_started": s.notify_started,
+        "notify_stopped": s.notify_stopped,
+        "notify_downgraded": s.notify_downgraded,
+        "notify_lowdisk": s.notify_lowdisk,
+        "notify_toast_secs": s.notify_toast_secs,
+        "notify_vip_only": s.notify_vip_only,
+        "vip_list": s.vip_list,
+        "max_quality": s.max_quality,
+        "auto_downgrade_enabled": s.auto_downgrade_enabled,
+        "low_disk_guard_enabled": s.low_disk_guard_enabled,
+        "low_disk_stop_gb": s.low_disk_stop_gb,
+        "low_disk_resume_gb": s.low_disk_resume_gb,
+        "preferred_browser": s.preferred_browser,
+        "preview_mode": s.preview_mode,
+        "preview_engine": s.preview_engine,
+        "preview_player_path": s.preview_player_path,
+        "max_player_tiles": s.max_player_tiles,
+        "api_token": s.api_token,
+        "streamers": s.streamers,
+        "watchlist": s.watchlist,
+        "ranks": s.ranks,
+        "streamer_links": s.streamer_links,
+        "link_ignores": s.link_ignores,
+    }
+    _save_json(CONFIG_FILE, data)
+    save_pipeline_settings(s)
+
+
+def save_pipeline_settings(s: AppSettings):
+    data = {
+        "pipeline_enabled":        s.pipeline_enabled,
+        "pipeline_do_convert":     s.pipeline_do_convert,
+        "pipeline_do_upload":      s.pipeline_do_upload,
+        "pipeline_converted_dir":  s.pipeline_converted_dir,
+        "telegram_api_id":         s.telegram_api_id,
+        "telegram_api_hash":       s.telegram_api_hash,
+        "telegram_group_id":       s.telegram_group_id,
+        "telegram_topic_id":       s.telegram_topic_id,
+        "telegram_session_dir":    s.telegram_session_dir,
+    }
+    _save_json(PIPELINE_CONFIG_FILE, data)

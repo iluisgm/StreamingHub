@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StreamingHub</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="header">
+    <div class="brand">
+      <span class="mark">Streaming<em>Hub</em></span>
+      <span class="ver" id="ver">v—</span>
+    </div>
+    <button class="update-pill" id="update-pill" hidden>● Update available</button>
+    <span class="lowdisk-pill" id="lowdisk-pill" hidden>⛔ LOW DISK — recording blocked</span>
+    <div class="spacer"></div>
+    <div class="meter">↓ <b id="m-down">0.0</b> Mbps</div>
+    <div class="meter">↑ <b id="m-up">0.0</b> Mbps</div>
+    <div class="status-pill"><span class="dot" id="hdr-dot"></span><span id="hdr-status">STARTING…</span></div>
+    <button class="btn-terminate" id="btn-term">⛔ Terminate</button>
+  </header>
+
+  <div class="body">
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>Add Streamer</h3>
+        <div class="field"><label>Username or Link</label>
+          <input id="add-name" placeholder="name or full URL" spellcheck="false"></div>
+        <div class="field"><label>Site</label>
+          <select id="add-site">
+            <option>twitch</option><option>kick</option>
+            <option>youtube</option>
+          </select></div>
+        <button class="btn-primary" id="btn-add">＋ Add Streamer</button>
+      </div>
+
+      <div class="card dash">
+        <div class="live-head">
+          <span class="n"><span class="dot"></span><span id="dash-live">0 LIVE</span></span>
+          <small id="dash-total">0 streamers</small>
+        </div>
+        <div class="dash-legend"><span class="rec">▶ REC</span><span class="on">● ONLINE</span><span class="off">○ IDLE</span></div>
+        <div id="dash-rows"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="recorder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>
+          Recorder</button>
+        <button class="tab" data-tab="saved">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.6 21 12 17.25 6.4 21V4.9c0-.91.74-1.65 1.65-1.65h7.9c.91 0 1.65.74 1.65 1.65V21Z"/></svg>
+          Watchlist</button>
+        <button class="tab" data-tab="player">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.25 5.65c0-1.42 1.53-2.33 2.78-1.64l11.54 6.35c1.3.71 1.3 2.57 0 3.28L8.03 19.99c-1.25.69-2.78-.22-2.78-1.64V5.65Z"/></svg>
+          Player</button>
+        <button class="tab" data-tab="output">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg>
+          Output / Upload</button>
+        <button class="tab" data-tab="log">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h10.5"/></svg>
+          Activity Log</button>
+        <button class="tab" data-tab="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.34 4.2a1.7 1.7 0 0 1 3.32 0l.22.94c.13.55.58.96 1.12 1.11.55.16 1.14.05 1.56-.31l.73-.62a1.7 1.7 0 0 1 2.39 2.39l-.62.73c-.36.42-.47 1.01-.31 1.56.15.54.56.99 1.11 1.12l.94.22a1.7 1.7 0 0 1 0 3.32l-.94.22c-.55.13-.96.58-1.11 1.12-.16.55-.05 1.14.31 1.56l.62.73a1.7 1.7 0 0 1-2.39 2.39l-.73-.62c-.42-.36-1.01-.47-1.56-.31-.54.15-.99.56-1.12 1.11l-.22.94a1.7 1.7 0 0 1-3.32 0l-.22-.94a1.66 1.66 0 0 0-1.12-1.11 1.66 1.66 0 0 0-1.56.31l-.73.62a1.7 1.7 0 0 1-2.39-2.39l.62-.73c.36-.42.47-1.01.31-1.56a1.66 1.66 0 0 0-1.11-1.12l-.94-.22a1.7 1.7 0 0 1 0-3.32l.94-.22c.55-.13.96-.58 1.11-1.12.16-.55.05-1.14-.31-1.56l-.62-.73a1.7 1.7 0 0 1 2.39-2.39l.73.62c.42.36 1.01.47 1.56.31.54-.15.99-.56 1.12-1.11l.22-.94Z"/><circle cx="12" cy="12" r="2.9"/></svg>
+          Settings</button>
+      </nav>
+
+      <!-- ═══ RECORDER ═══ -->
+      <section class="panel active" data-panel="recorder">
+        <div class="toolbar">
+          <span class="sel" id="rec-sel">0 selected</span>
+          <button class="btn rec" id="b-rec">▶ REC</button>
+          <button class="btn" id="b-stop">⏹ Stop</button>
+          <button class="btn" id="b-auto">☑ Toggle AUTO</button>
+          <span class="vsep"></span>
+          <button class="btn danger" id="b-remove">✕ Remove</button>
+          <button class="btn danger" id="b-remoff">✕ Remove Offline</button>
+          <button class="btn" id="b-addsaved">★ Add to Saved</button>
+          <span class="vsep"></span>
+          <div class="search"><input id="rec-filter" placeholder="Filter streamers…" spellcheck="false"></div>
+          <div class="msf" id="rec-msf" data-tab="rec">
+            <button class="btn msf-btn">Status: All ▾</button>
+            <div class="msf-menu" hidden>
+              <label data-v="recording"><span class="cb"></span>Recording</label>
+              <label data-v="online"><span class="cb"></span>Online</label>
+              <label data-v="offline"><span class="cb"></span>Offline</label>
+              <label data-v="private"><span class="cb"></span>Private</label>
+              <label data-v="checking"><span class="cb"></span>Checking</label>
+              <label data-v="error"><span class="cb"></span>Error</label>
+              <hr><label data-v="__clear"><span style="width:16px"></span>Clear filter</label>
+            </div>
+          </div>
+          <div class="msf" id="rec-rankf" data-tab="rec">
+            <button class="btn msf-btn">Rank: All ▾</button>
+            <div class="msf-menu" hidden>
+              <label data-v="5"><span class="cb"></span>★★★★★</label>
+              <label data-v="4"><span class="cb"></span>★★★★ &amp; up</label>
+              <label data-v="3"><span class="cb"></span>★★★ &amp; up</label>
+              <label data-v="2"><span class="cb"></span>★★ &amp; up</label>
+              <label data-v="1"><span class="cb"></span>★ &amp; up (any rank)</label>
+              <label data-v="-1"><span class="cb"></span>Unranked only</label>
+              <hr><label data-v="__clear"><span style="width:16px"></span>Clear filter</label>
+            </div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn" id="b-clear">🧹 Clear Recorder</button>
+          <button class="btn danger" id="b-stopall">⏹ Stop All Downloads</button>
+          <button class="btn go" id="btn-monitor">▶ Start Monitor</button>
+        </div>
+        <div class="grid-wrap" id="rec-wrap">
+          <div class="grid">
+            <div class="gr gr-head" id="rec-head">
+              <span></span>
+              <span class="sortable" data-col="name">Streamer <i></i></span>
+              <span class="sortable" data-col="rank">Rank <i></i></span>
+              <span class="sortable" data-col="status">Status <i></i></span>
+              <span>Current file</span>
+              <span class="sortable" data-col="size" style="text-align:right">Size <i></i></span>
+              <span class="sortable" data-col="auto" style="text-align:center">Auto <i></i></span>
+              <span class="sortable" data-col="saved" style="text-align:center">Saved <i></i></span>
+            </div>
+            <div id="rows"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ WATCHLIST ═══ -->
+      <section class="panel" data-panel="saved">
+        <div class="toolbar">
+          <span class="sel">Watchlist · view-only status watchlist</span>
+          <span class="count-pill" id="saved-count">0 streamer(s)</span>
+          <span class="vsep"></span>
+          <div class="search"><input id="saved-filter" placeholder="Filter streamers…" spellcheck="false"></div>
+          <div class="msf" id="saved-msf" data-tab="saved">
+            <button class="btn msf-btn">Status: All ▾</button>
+            <div class="msf-menu" hidden>
+              <label data-v="recording"><span class="cb"></span>Recording</label>
+              <label data-v="online"><span class="cb"></span>Online</label>
+              <label data-v="offline"><span class="cb"></span>Offline</label>
+              <label data-v="private"><span class="cb"></span>Private</label>
+              <label data-v="checking"><span class="cb"></span>Checking</label>
+              <hr><label data-v="__clear"><span style="width:16px"></span>Clear filter</label>
+            </div>
+          </div>
+          <div class="msf" id="saved-rankf" data-tab="saved">
+            <button class="btn msf-btn">Rank: All ▾</button>
+            <div class="msf-menu" hidden>
+              <label data-v="5"><span class="cb"></span>★★★★★</label>
+              <label data-v="4"><span class="cb"></span>★★★★ &amp; up</label>
+              <label data-v="3"><span class="cb"></span>★★★ &amp; up</label>
+              <label data-v="2"><span class="cb"></span>★★ &amp; up</label>
+              <label data-v="1"><span class="cb"></span>★ &amp; up (any rank)</label>
+              <label data-v="-1"><span class="cb"></span>Unranked only</label>
+              <hr><label data-v="__clear"><span style="width:16px"></span>Clear filter</label>
+            </div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn" id="b-links">🔗 Links</button>
+          <button class="btn" id="b-export">📤 Export</button>
+          <button class="btn" id="b-import">📥 Import</button>
+          <button class="btn" id="b-savedadd">＋ Add Streamer to Saved</button>
+          <button class="btn go" id="btn-scanner">▶ Start Scanner</button>
+        </div>
+        <div class="grid-wrap" id="saved-wrap">
+          <div class="grid">
+            <div class="gr gr-s gr-head" id="saved-head">
+              <span></span>
+              <span class="sortable" data-col="name">Streamer <i></i></span>
+              <span class="sortable" data-col="rank">Rank <i></i></span>
+              <span class="sortable" data-col="status">Status <i></i></span>
+              <span>Current file</span>
+              <span class="sortable" data-col="size" style="text-align:right">Size <i></i></span>
+            </div>
+            <div id="saved-viewport"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ PLAYER ═══ -->
+      <section class="panel" data-panel="player">
+        <div class="toolbar">
+          <span class="sel" id="player-count">0 / 9 tiles</span>
+          <span class="vsep"></span>
+          <div class="player-toggle-group" id="player-layout">
+            <button class="btn mini active" data-layout="grid">▦ Grid</button>
+            <button class="btn mini" data-layout="theater">▶ Theater</button>
+          </div>
+          <div class="player-toggle-group" id="player-strip-pos" hidden>
+            <button class="btn mini" data-stripe="bottom">⬓ Strip: Bottom</button>
+            <button class="btn mini" data-stripe="side">▥ Strip: Side</button>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn" id="player-fill" title="Fill the Player with your highest-ranked streamers that are online right now (up to the tile cap).">★ Fill Top Ranked</button>
+          <button class="btn" id="player-clear">🧹 Clear Player</button>
+          <button class="btn" id="player-add">＋ Add Tile</button>
+        </div>
+        <div class="player-empty" id="player-empty">No tiles open. Click "＋ Add Tile" to pick a streamer from Recorder or Watchlist.</div>
+        <div class="player-stage" id="player-stage" data-layout="grid" data-stripe="bottom" hidden>
+          <div class="player-grid" id="player-grid"></div>
+          <div class="player-theater" id="player-theater" hidden>
+            <div class="theater-active" id="theater-active"></div>
+            <div class="theater-strip" id="theater-strip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ OUTPUT / UPLOAD ═══ -->
+      <section class="panel scroll" data-panel="output">
+        <div class="pipe-top">
+          <button class="btn go" id="b-pipe">▶ Start Pipeline</button>
+          <span class="st offline" id="pipe-state"><span class="dot"></span>STOPPED</span>
+          <div class="spacer"></div>
+          <button class="btn" id="b-wizard">🧙 Setup Wizard</button>
+          <button class="btn" id="b-reauth">🔑 Re-auth / Switch Account</button>
+        </div>
+        <div class="stages">
+          <span>Stages:</span>
+          <label class="check"><span class="cb" id="stage-convert"></span>① Convert .ts → .mp4</label>
+          <label class="check"><span class="cb" id="stage-upload"></span>② Upload .mp4 to Telegram</label>
+        </div>
+        <div class="card" style="margin-bottom: var(--sp-4)">
+          <h3>Telegram / Pipeline settings</h3>
+          <div class="form-2col">
+            <div class="field"><label>API ID</label><input id="p-api-id" spellcheck="false"></div>
+            <div class="field"><label>API Hash</label><input id="p-api-hash" spellcheck="false"></div>
+            <div class="field"><label>Chat / Group ID</label><input id="p-group" spellcheck="false"></div>
+            <div class="field"><label>Topic ID (0 if none)</label><input id="p-topic" spellcheck="false"></div>
+            <div class="field"><label>Converted .mp4 folder (empty = output/converted)</label><input id="p-conv" spellcheck="false"></div>
+            <div class="field"><label>TDLib session folder (empty = Pipeline/.tdlib)</label><input id="p-sess" spellcheck="false"></div>
+          </div>
+          <button class="btn" id="b-pipesave">💾 Save Pipeline Settings</button>
+        </div>
+        <div class="pipe-lines logpane" id="pipe-lines">
+          Convert:  idle<br>Upload 1: idle<br>Upload 2: idle
+        </div>
+        <div class="logpane" id="pipe-log" style="margin-top: var(--sp-3); height: 260px"></div>
+      </section>
+
+      <!-- ═══ ACTIVITY LOG ═══ -->
+      <section class="panel" data-panel="log">
+        <div class="toolbar">
+          <span class="sel">Activity Log</span>
+          <div class="spacer"></div>
+          <button class="btn" id="btn-clearlog">Clear</button>
+        </div>
+        <div class="grid-wrap">
+          <div class="logpane" id="logpane"></div>
+        </div>
+      </section>
+
+      <!-- ═══ SETTINGS ═══ -->
+      <section class="panel scroll" data-panel="settings">
+        <div class="cards">
+          <div class="card">
+            <h3>Recording</h3>
+            <div class="field"><label>Output Folder</label>
+              <div class="hrow"><input id="s-output" style="flex:1" spellcheck="false"><button class="btn" id="s-pick">📁</button></div>
+            </div>
+            <div class="form-2col">
+              <div class="field"><label>Max File Size (MB, empty = unlimited)</label><input id="s-maxsize"></div>
+              <div class="field"><label>Check Interval (sec)</label><input id="s-interval"></div>
+            </div>
+            <div class="field"><label>Max Quality (all streamers)</label>
+              <select id="s-quality"></select>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Behavior</h3>
+            <label class="toggle-row"><span class="switch" id="s-tray"></span>⤵️ Minimize to SysTray</label>
+            <label class="toggle-row"><span class="switch" id="s-down"></span>⬇️ Auto-Downgrade Quality</label>
+            <label class="toggle-row"><span class="switch" id="s-disk"></span>⛔ Stop All on Low Disk Space</label>
+            <div class="form-2col" id="disk-thresholds" style="margin:-4px 0 8px">
+              <div class="field"><label>Stop below (GB free)</label><input id="s-disk-stop"></div>
+              <div class="field"><label>Resume at (GB free)</label><input id="s-disk-resume"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>🔔 Notifications</h3>
+            <label class="toggle-row"><span class="switch" id="s-notif"></span>Enable notifications</label>
+            <div class="notif-types" id="notif-types">
+              <label class="toggle-row sub"><span class="switch" id="s-n-started"></span>▶️ Recording started</label>
+              <label class="toggle-row sub"><span class="switch" id="s-n-stopped"></span>⏹️ Recording stopped</label>
+              <label class="toggle-row sub"><span class="switch" id="s-gap"></span>⚠️ Dropped segments</label>
+              <label class="toggle-row sub"><span class="switch" id="s-n-down"></span>⬇️ Quality downgraded</label>
+              <label class="toggle-row sub"><span class="switch" id="s-n-disk"></span>💽 Low disk space</label>
+            </div>
+            <div class="field" style="margin-top:12px">
+              <label>Toast duration: <b id="dur-val">5</b> s
+                <span style="color:var(--text-3)">(Windows may round)</span></label>
+              <input type="range" id="s-dur" min="1" max="5" step="1" value="5">
+            </div>
+            <label class="toggle-row" style="margin-top:8px">
+              <span class="switch" id="s-vip-only"></span>🌟 VIP only — notify only for VIP streamers</label>
+            <div class="vip-box">
+              <div class="vip-head">VIP List <span class="count-pill" id="vip-count">0</span></div>
+              <div class="vip-list" id="vip-list"></div>
+              <div class="vip-hint">Right-click a streamer (Recorder or Saved) → 🌟 Add to VIP List</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Links &amp; Preview</h3>
+            <div class="field"><label>Open links with</label>
+              <select id="s-browser"></select>
+            </div>
+            <div class="form-2col">
+              <div class="field"><label>Preview mode</label>
+                <select id="s-pmode">
+                  <option value="external">External window</option>
+                  <option value="embedded">Embedded (in-app)</option>
+                </select>
+              </div>
+              <div class="field"><label>Preview engine (external)</label>
+                <select id="s-pengine">
+                  <option value="auto">Auto</option>
+                  <option value="mpv">mpv</option>
+                  <option value="vlc">VLC</option>
+                </select>
+              </div>
+            </div>
+            <div class="field"><label>Player path (optional, mpv.exe / vlc.exe)</label>
+              <input id="s-ppath" placeholder="auto-detect" spellcheck="false"></div>
+            <div class="field"><label>Max Player tiles open at once (1-100)</label>
+              <input id="s-player-max" title="Caps how many tiles you can have open in the Player tab. Every open tile streams live (muted) at once, so raising this raises bandwidth/CPU use too — lower it if you're stretched thin."></div>
+          </div>
+          <div class="card">
+            <h3>🔌 Local API</h3>
+            <div class="field"><label>API token (optional — empty = no authentication)</label>
+              <input id="s-api-token" spellcheck="false" placeholder="empty = any local app may control StreamingHub">
+            </div>
+            <div class="vip-hint">When set, every call to the local control API (port 5300)
+              must send this token in the <b>X-Api-Token</b> header — blocks other local
+              apps/webpages from controlling StreamingHub. The browser extension (⚙ API token
+              in its popup) and any script that calls the API must then be given the same token.
+              Applies immediately on Save.</div>
+          </div>
+          <div class="card">
+            <h3>🔍 System Check</h3>
+            <div id="syscheck"></div>
+            <button class="btn" id="s-recheck" style="margin-top:10px">🔍 Re-check</button>
+          </div>
+        </div>
+        <div class="settings-save">
+          <button class="btn-primary" id="s-save">💾 Save Settings</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- context menu root -->
+<div class="ctx" id="ctx" hidden></div>
+
+<!-- linked identities (aka groups) -->
+<div class="modal-backdrop" id="linksdlg" hidden>
+  <div class="modal lnk-modal" style="width:540px;max-width:92vw">
+    <h3>🔗 Linked identities</h3>
+    <p style="color:var(--text-3);font-size:var(--fs-0);margin:4px 0 10px">
+      Link the accounts one streamer has on different sites — her rank stays the
+      same everywhere, and the extension warns when she's already being
+      recorded under another account.</p>
+    <div class="search" style="margin-bottom:8px">
+      <input id="links-filter" placeholder="Filter streamers…" spellcheck="false">
+    </div>
+    <div class="lnk-scroll">
+      <div id="links-groups"></div>
+      <div id="links-suggests"></div>
+    </div>
+    <div class="lnk-manual">
+      <span class="combo-wrap"><input id="links-a" placeholder="type to search…"
+        autocomplete="off" spellcheck="false"></span>
+      <span class="lnk-eq">=</span>
+      <span class="combo-wrap"><input id="links-b" placeholder="type to search…"
+        autocomplete="off" spellcheck="false"></span>
+      <button class="btn" id="links-add">Link</button>
+    </div>
+    <div class="modal-btns" style="margin-top:12px">
+      <button class="btn-primary" id="links-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- per-streamer link editor (right-click → Edit Links…) -->
+<div class="modal-backdrop" id="lnkedit" hidden>
+  <div class="modal" style="width:430px;max-width:92vw">
+    <h3 id="lnkedit-title">🔗 Edit links</h3>
+    <p style="color:var(--text-3);font-size:var(--fs-0);margin:4px 0 12px">
+      One person — her account on each site. Type to search your streamers;
+      an unknown name is added to Watchlist and linked in one step.
+      Clear a field to unlink that account.</p>
+    <div id="lnkedit-rows"></div>
+    <div class="modal-btns" style="margin-top:14px">
+      <button class="btn" id="lnkedit-cancel">Cancel</button>
+      <button class="btn-primary" id="lnkedit-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- generic confirm/info modal -->
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal">
+    <h3 id="modal-title"></h3>
+    <p id="modal-text"></p>
+    <div class="modal-btns">
+      <button class="btn" id="modal-cancel">Cancel</button>
+      <button class="btn-primary" id="modal-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- text prompt modal (saved-add, Telegram login code, …) -->
+<div class="modal-backdrop" id="prompt" hidden>
+  <div class="modal">
+    <h3 id="prompt-title"></h3>
+    <p id="prompt-text"></p>
+    <input id="prompt-input" style="width:100%" spellcheck="false">
+    <div class="modal-btns" style="margin-top: var(--sp-4)">
+      <button class="btn" id="prompt-cancel">Cancel</button>
+      <button class="btn-primary" id="prompt-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- add streamer to saved (name/URL + site) -->
+<div class="modal-backdrop" id="addsaved" hidden>
+  <div class="modal">
+    <h3>Add Streamer to Saved</h3>
+    <p>Enter a username, or paste a full streamer URL (the site is detected from a URL).</p>
+    <input id="addsaved-input" style="width:100%" spellcheck="false" placeholder="name or full URL">
+    <div class="field" style="margin-top:12px">
+      <label>Site (used when you enter a username only)</label>
+      <select id="addsaved-site">
+        <option>twitch</option><option>kick</option>
+        <option>youtube</option>
+      </select>
+    </div>
+    <div class="modal-btns" style="margin-top:16px">
+      <button class="btn" id="addsaved-cancel">Cancel</button>
+      <button class="btn-primary" id="addsaved-ok">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- browser picker -->
+<div class="modal-backdrop" id="bpick" hidden>
+  <div class="modal">
+    <h3>Open in which browser?</h3>
+    <div id="bpick-list"></div>
+    <label class="toggle-row" style="margin-top: var(--sp-3)">
+      <span class="cb" id="bpick-remember"></span>Remember my choice (change later in Settings)
+    </label>
+    <div class="modal-btns">
+      <button class="btn" id="bpick-cancel">Cancel</button>
+      <button class="btn-primary" id="bpick-ok">Open</button>
+    </div>
+  </div>
+</div>
+
+<!-- add player tile -->
+<div class="modal-backdrop" id="playerpick" hidden>
+  <div class="modal">
+    <h3>Add Player Tile</h3>
+    <p>Pick a tracked streamer to open as a tile. Click a row to add it.</p>
+    <input id="playerpick-filter" style="width:100%" spellcheck="false" placeholder="Filter streamers…">
+    <div id="playerpick-list" class="playerpick-list"></div>
+    <div class="modal-btns" style="margin-top:16px">
+      <button class="btn" id="playerpick-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- setup wizard -->
+<div class="modal-backdrop" id="wizard" hidden>
+  <div class="modal" style="min-width:480px">
+    <h3 id="wiz-title">Setup Wizard</h3>
+    <p class="wiz-step" id="wiz-stepnum"></p>
+    <div id="wiz-body"></div>
+    <div class="modal-btns">
+      <button class="btn" id="wiz-cancel">Cancel</button>
+      <button class="btn" id="wiz-back">← Back</button>
+      <button class="btn-primary" id="wiz-next">Next →</button>
+    </div>
+  </div>
+</div>
+
+<!-- embedded preview player -->
+<div class="modal-backdrop" id="player" hidden>
+  <div class="player-box">
+    <div class="player-head">
+      <span id="player-title">Preview</span>
+      <span class="stars" id="player-stars" data-stars="" data-rank="0"></span>
+      <div class="spacer"></div>
+      <button class="btn rec" id="player-rec">▶ REC</button>
+      <button class="btn" id="player-stop">⏹ Stop</button>
+      <span class="st" id="player-status" hidden><span class="dot"></span><span class="st-txt"></span></span>
+      <button class="btn" id="player-close">✕ Close</button>
+    </div>
+    <video id="player-video" controls autoplay></video>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="vendor/hls.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

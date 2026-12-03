@@ -1,0 +1,15 @@
+# StreamingHub — Python dependencies
+# Install with:  pip install -r requirements.txt
+
+requests>=2.31.0                            # HTTP: platform APIs + local HLS relay (hls_relay.py)
+yt-dlp>=2025.1.1                            # YouTube resolver (youtube.py) — a library here, never a downloader
+winotify>=1.1.0; sys_platform == "win32"    # Windows toast notifications (notifier.py)
+tdjson>=1.8.56                              # Telegram upload pipeline (pipeline_worker.py)
+pywebview>=5.0; sys_platform == "win32"     # UI shell (app.py) — uses Windows WebView2
+python-vlc>=3.0                             # optional: embedded in-app preview; auto-finds an installed VLC
+
+# Optional alternative embedded-preview backend (the app can also use VLC above).
+# Needs libmpv-2.dll dropped into the src/ folder (the app adds src/ to its DLL
+# search path). It is a ~117 MB binary and is deliberately NOT committed to this
+# repo — see the README for where to get it. Uncomment if you prefer mpv:
+#   python-mpv>=1.0.5
